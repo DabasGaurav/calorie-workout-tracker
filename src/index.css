@@ -51,6 +51,7 @@ dialog.sheet {
   margin: auto 0 0; padding: 0; width: 100%; max-width: 100%; height: calc(100dvh - env(safe-area-inset-top) - 24px); max-height: none;
   background: var(--color-bg); color: var(--color-ink); border-radius: 20px 20px 0 0; overflow: hidden;
 }
+dialog.sheet:focus { outline: none; }
 dialog.sheet[open] { display: flex; flex-direction: column; animation: rise 0.25s ease-out; }
 dialog.sheet::backdrop { background: rgb(28 28 26 / 0.3); }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }

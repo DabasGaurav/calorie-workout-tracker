@@ -61,12 +61,15 @@ export function Sheet({ title, onClose, children, footer, left }: { title: React
   useEffect(() => {
     const d = ref.current!
     if (!d.open) d.showModal()
+    // The browser would focus Close. With a keyboard, go to the text box; on a phone, don't pop the keyboard over the list.
+    const box = matchMedia('(pointer: fine)').matches ? d.querySelector<HTMLElement>('[data-focus]') : null
+    ;(box ?? d).focus()
     const { overflow } = document.body.style
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = overflow; d.close() }
   }, [])
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby={id} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onClose() } }}
+    <dialog ref={ref} tabIndex={-1} className="sheet" aria-labelledby={id} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); onClose() } }}
       onMouseDown={(e) => { if (e.target === ref.current) onClose() }}>
       <header className="flex items-center gap-1 px-2 pt-2 pl-4">
         {left}
@@ -109,7 +112,7 @@ export function NumField({ value, onChange, label, placeholder, className = '', 
   const [text, setText] = useState(value == null ? '' : String(value))
   useEffect(() => { if (parseNum(text) !== value) setText(value == null ? '' : String(value)) }, [value])
   return (
-    <input className={`field text-center ${className}`} inputMode={int ? 'numeric' : 'decimal'} aria-label={label} placeholder={placeholder} value={text} autoFocus={autoFocus}
+    <input className={`field text-center ${className}`} inputMode={int ? 'numeric' : 'decimal'} aria-label={label} placeholder={placeholder} value={text} data-focus={autoFocus || undefined}
       onFocus={(e) => e.target.select()} onChange={(e) => { const t = e.target.value; if (!TYPING.test(t) || (int && /[.,]/.test(t))) return; setText(t); onChange(parseNum(t)) }}
       onBlur={() => setText(value == null ? '' : String(value))} />
   )

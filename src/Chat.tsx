@@ -43,7 +43,7 @@ export function Chat({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Ask about your data" onClose={onClose} footer={
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); send(text) }}>
-        <input className="field" autoFocus enterKeyHint="send" aria-label="Message" placeholder="Ask, or say what to log" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+        <input className="field" data-focus enterKeyHint="send" aria-label="Message" placeholder="Ask, or say what to log" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
         <button className="btn btn-main !w-11 flex-none !px-0" aria-label="Send" disabled={busy || !text.trim()}><Icon name="send" /></button>
       </form>}>
       {!msgs.length && <div className="space-y-2">{IDEAS.map((i) => <button key={i} className="btn btn-line w-full !justify-start text-left" onClick={() => send(i)}>{i}</button>)}</div>}

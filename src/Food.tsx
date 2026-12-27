@@ -161,7 +161,7 @@ function ItemPicker({ onPick, onClose, swap }: { onPick: (i: Item[]) => void; on
   }
   return (
     <Sheet title={swap ? 'Swap for' : 'Add item'} onClose={onClose} left={<button className="icon-btn -ml-3" aria-label="Back" onClick={onClose}><Icon name="left" /></button>}>
-      <input className="field" autoFocus placeholder="Search, or type something new" aria-label="Item" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="field" data-focus placeholder="Search, or type something new" aria-label="Item" value={q} onChange={(e) => setQ(e.target.value)} />
       {error && <p className="mt-2" role="alert">{error}</p>}
       {q.trim() && <div className="mt-2 flex gap-2">
         <button className="btn btn-soft flex-1" disabled={busy} onClick={estimate}>{busy ? 'Estimating…' : 'Estimate'}</button>
@@ -211,7 +211,7 @@ export function LogFoodSheet({ date, onClose }: { date: string; onClose: () => v
   return (
     <Sheet key="list" title={`Log food · ${dayName(date, today)}`} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); void estimate() }}>
-        <input className="field" autoFocus enterKeyHint="go" placeholder="What did you eat?" aria-label="What did you eat?" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />
+        <input className="field" data-focus enterKeyHint="go" placeholder="What did you eat?" aria-label="What did you eat?" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />
         {error && <p className="mt-2" role="alert">{error}</p>}
         {text.trim() && <div className="mt-2 flex gap-2">
           <button className="btn btn-soft flex-1" disabled={busy}>{busy ? 'Estimating…' : error ? 'Try again' : 'Estimate'}</button>

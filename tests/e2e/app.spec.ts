@@ -196,3 +196,16 @@ test('a chat answer is kept when the chat is closed early', async ({ page }) => 
   await page.getByRole('button', { name: 'Chat' }).click()
   await expect(page.getByText('You have protein left')).toBeVisible()
 })
+
+test('on a Mac, N opens Log food ready to type', async ({ browser }) => {
+  const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false })).newPage()
+  await open(p)
+  await p.keyboard.press('n')
+  await expect(p.getByLabel('What did you eat?')).toBeFocused()
+  await p.keyboard.type('2 rotis, dal')
+  await p.keyboard.press('Enter')
+  await expect(p.getByText(/1 katori dal = 150 g/)).toBeVisible()
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('/')
+  await expect(p.getByLabel('Message')).toBeFocused()
+})

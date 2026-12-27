@@ -140,7 +140,7 @@ function ExercisePicker({ skip, onPick, onClose }: { skip: string[]; onPick: (id
   return (
     <Sheet title="Add exercise" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (list.length === 1 && exact) onPick(list[0].id); else if (text && !(exact && skip.includes(exact.id))) void create() }}>
-        <input className="field" autoFocus placeholder="Exercise name" aria-label="Exercise name" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="field" data-focus placeholder="Exercise name" aria-label="Exercise name" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} />
         {text && (!exact || exact.archived) && <button className="btn btn-soft mt-2 w-full">Create "{q.trim()}"</button>}
       </form>
       <div className="list mt-2">{list.map((e) => <button key={e.id} className="row w-full text-left" onClick={() => onPick(e.id)}>{e.name}</button>)}</div>
@@ -176,7 +176,7 @@ export function ActivitySheet({ draft, onClose, onSaved }: { draft: ActivityDraf
     <Sheet title={draft.editing ? 'Edit workout' : d.kind === 'cardio' ? 'Cardio' : 'Sport'} onClose={onClose} footer={form && <button className="btn btn-main w-full" onClick={save}>{draft.editing ? 'Save' : 'Log'}</button>}>
       {!form ? (
         <form onSubmit={(e) => { e.preventDefault(); void estimate() }}>
-          <input className="field" autoFocus enterKeyHint="go" aria-label="What did you do?" maxLength={500} placeholder={d.kind === 'cardio' ? 'Ran 5 km in 28 min' : 'Football 60 min, hard'} value={text} onChange={(e) => setText_(e.target.value)} />
+          <input className="field" data-focus enterKeyHint="go" aria-label="What did you do?" maxLength={500} placeholder={d.kind === 'cardio' ? 'Ran 5 km in 28 min' : 'Football 60 min, hard'} value={text} onChange={(e) => setText_(e.target.value)} />
           {error && <p className="mt-2" role="alert">{error}</p>}
           <div className="mt-2 flex gap-2">
             <button className="btn btn-soft flex-1" disabled={busy || !text.trim()}>{busy ? 'Estimating…' : error ? 'Try again' : 'Estimate'}</button>
