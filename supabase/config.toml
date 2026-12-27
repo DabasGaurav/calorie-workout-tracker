@@ -1,0 +1,14 @@
+project_id = "tracker"
+
+[db]
+major_version = 17
+
+[auth]
+enable_signup = false
+
+[functions.api]
+verify_jwt = true
+
+# Called by the scheduled job, which proves itself with a secret header instead of a user login.
+[functions.send-reminder]
+verify_jwt = false

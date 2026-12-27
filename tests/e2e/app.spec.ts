@@ -1,0 +1,163 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const BACKEND = 'http://127.0.0.1:54321'
+const sql = async <T = any>(q: string): Promise<T[]> => (await fetch(`${BACKEND}/test/sql`, { method: 'POST', body: JSON.stringify({ sql: q }) })).json()
+const ai = (mode: string) => fetch(`${BACKEND}/test/ai`, { method: 'POST', body: JSON.stringify({ mode }) })
+const entries = async () => Number((await sql('select count(*) n from food_logs'))[0].n)
+const left = (p: Page) => p.getByTestId('kcal-left')
+const tab = (p: Page, name: string) => p.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+const close = (p: Page) => p.getByRole('button', { name: 'Close', exact: true }).click()
+
+async function open(p: Page) {
+  await p.goto('/')
+  await p.getByLabel('Email').fill('me@example.com'); await p.getByLabel('Password').fill('secret')
+  await p.getByRole('button', { name: 'Sign in' }).click()
+  await expect(left(p)).toBeVisible()
+}
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await ai('ok')
+  await sql('delete from food_logs'); await sql('delete from water_logs'); await sql('delete from workouts'); await sql('delete from weekly_reviews')
+  await open(page)
+  test.info().annotations.push({ type: 'errors', description: errors.join() })
+  ;(page as any).errors = errors
+})
+test.afterEach(({ page }) => expect((page as any).errors).toEqual([]))
+
+test('a wrong password is explained', async ({ browser }) => {
+  const p = await (await browser.newContext()).newPage()
+  await p.goto('/')
+  await p.getByLabel('Email').fill('me@example.com'); await p.getByLabel('Password').fill('wrong')
+  await p.getByRole('button', { name: 'Sign in' }).click()
+  await expect(p.getByRole('alert')).toHaveText('Invalid login credentials')
+})
+
+test('a saved meal takes two taps, with undo', async ({ page }) => {
+  await expect(left(page)).toHaveText('2,725')
+  await page.getByRole('button', { name: 'Log food' }).click()
+  await page.getByRole('button', { name: /^Eggs \+ oats/ }).click()
+  await expect(left(page)).toHaveText('1,990')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(left(page)).toHaveText('2,725')
+  await expect.poll(entries).toBe(0)
+})
+
+test('a variation is logged without changing the saved meal', async ({ page }) => {
+  await page.getByRole('button', { name: 'Log food' }).click()
+  await page.getByLabel('What did you eat?').fill('paneer')
+  await page.getByRole('button', { name: 'Change Roti + paneer dinner before logging' }).click()
+  await page.getByRole('button', { name: 'Less Roti quantity' }).click()
+  await page.getByRole('button', { name: 'Swap, remove or correct Lemon salad' }).click()
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await page.getByRole('button', { name: 'Swap, remove or correct Dal' }).click()
+  await page.getByRole('button', { name: 'Swap', exact: true }).click()
+  await page.getByLabel('Item', { exact: true }).fill('whey')
+  await page.getByRole('button', { name: /^Whey/ }).click()
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  // 795 - 100 (one roti) - 15 (salad) - 130 (dal) + 120 (whey)
+  await expect(left(page)).toHaveText('2,055')
+  const [m] = await sql(`select sum(kcal) k, count(*) n from saved_meal_items i join saved_meals m on m.id = i.saved_meal_id where m.name = 'Roti + paneer dinner'`)
+  expect([Number(m.k), Number(m.n)]).toEqual([795, 5])
+})
+
+test('an AI estimate is saved only after confirming', async ({ page }) => {
+  await page.getByRole('button', { name: 'Log food' }).click()
+  await page.getByLabel('What did you eat?').fill('2 rotis, dal, bowl of curd')
+  await page.getByRole('button', { name: 'Estimate' }).click()
+  await expect(page.getByText(/1 katori dal = 150 g/)).toBeVisible()
+  expect(await entries()).toBe(0)
+  await page.getByRole('button', { name: 'More Curd quantity' }).click()
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(left(page)).toHaveText('2,215') // 200 + 130 + 120 x 1.5
+})
+
+test('manual entry works while the AI is down', async ({ page }) => {
+  await ai('down')
+  await page.getByRole('button', { name: 'Log food' }).click()
+  await page.getByLabel('What did you eat?').fill('samosa')
+  await page.getByRole('button', { name: 'Estimate' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByLabel('What did you eat?')).toHaveValue('samosa')
+  await page.getByRole('button', { name: 'Enter manually' }).click()
+  await page.getByRole('textbox', { name: 'kcal' }).fill('260')
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(left(page)).toHaveText('2,465')
+})
+
+test('water counts down and burned calories stay separate', async ({ page }) => {
+  await page.getByRole('button', { name: 'Add 500 ml water' }).click()
+  await expect(page.getByTestId('water-left')).toHaveText('2.5')
+  await tab(page, 'Train')
+  await page.getByRole('button', { name: 'Sport' }).click()
+  await page.getByLabel('What did you do?').fill('football 60 min, hard')
+  await page.getByRole('button', { name: 'Estimate' }).click()
+  await expect(page.getByLabel('Calories burned')).toHaveValue('550')
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await tab(page, 'Today')
+  await expect(page.getByText(/550 kcal burned/)).toBeVisible()
+  await expect(left(page)).toHaveText('2,725')
+})
+
+test('a gym session survives closing the app and shows last time', async ({ page }) => {
+  await sql('delete from routines'); await sql('delete from exercises')
+  await page.reload(); await tab(page, 'Train')
+  await page.getByRole('button', { name: 'Set up routine' }).click()
+  await page.getByLabel('Session 1 name').fill('Push')
+  await page.getByRole('button', { name: 'Add exercise' }).click()
+  await page.getByLabel('Exercise name').fill('Bench press')
+  await page.getByRole('button', { name: /Create/ }).click()
+  await page.getByRole('button', { name: 'Save routine' }).click()
+  await page.getByRole('button', { name: 'Push', exact: true }).click()
+  await page.getByLabel('Bench press weight', { exact: true }).fill('60')
+  await page.reload(); await tab(page, 'Train')
+  await page.getByRole('button', { name: /Continue Push/ }).click()
+  await expect(page.getByLabel('Bench press weight', { exact: true })).toHaveValue('60')
+  await page.getByLabel('Bench press reps').fill('8')
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await expect(page.getByRole('button', { name: /^Push.*Today/ })).toBeVisible()
+  // Next session: last time is shown, and typing only the reps reuses the weight.
+  await sql(`update workouts set logical_date = logical_date - 7`)
+  await page.reload(); await tab(page, 'Train')
+  await page.getByRole('button', { name: 'Push', exact: true }).click()
+  await expect(page.getByText(/Last: 60 kg × 8/)).toBeVisible()
+  await page.getByLabel('Bench press reps').fill('10')
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await tab(page, 'Progress')
+  await expect(page.getByText('up 2 reps on last week')).toBeVisible()
+})
+
+test('chat proposes, and saves only on Log', async ({ page }) => {
+  await page.getByRole('button', { name: 'Chat' }).click()
+  await page.getByLabel('Message').fill('log 2 rotis, dal and curd')
+  await page.getByRole('button', { name: 'Send' }).click()
+  const card = page.getByTestId('proposal')
+  await expect(card).toContainText('450 kcal')
+  expect(await entries()).toBe(0)
+  await card.getByRole('button', { name: 'Log' }).click()
+  await expect(card).toContainText('Logged')
+  await close(page)
+  await expect(left(page)).toHaveText('2,275')
+})
+
+test('changing targets leaves earlier days alone', async ({ page }) => {
+  await sql(`update phases set start_date = start_date - 10, series_start = series_start - 10`)
+  await page.reload()
+  await page.getByRole('button', { name: /Current plan, week 2/ }).click()
+  await page.getByRole('button', { name: 'Change targets' }).click()
+  await page.getByLabel('Calories').fill('2500')
+  await page.getByRole('button', { name: 'Save from today' }).click()
+  await expect(left(page)).toHaveText('2,500')
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(left(page)).toHaveText('2,725')
+  await sql('delete from phases where kcal = 2500'); await sql(`update phases set start_date = start_date + 10, series_start = series_start + 10`)
+})
+
+test('the weekly review falls back when the AI invents a number', async ({ page }) => {
+  await sql(`insert into food_logs (user_id, logical_date, title, source) select '00000000-0000-0000-0000-000000000001', date_trunc('week', now())::date - n, 'Day', 'manual' from generate_series(1, 14) n`)
+  await sql(`insert into food_log_items (user_id, food_log_id, name, qty, kcal, protein_g, carbs_g, fat_g) select user_id, id, 'x', 1, 2700, 150, 300, 100 from food_logs`)
+  await sql('delete from weekly_reviews'); await ai('bad-number')
+  await page.reload(); await tab(page, 'Progress')
+  await expect(page.getByTestId('review')).toContainText('of 7 full days')
+  await expect(page.getByTestId('review')).not.toContainText('9999')
+})
