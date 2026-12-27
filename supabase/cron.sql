@@ -10,3 +10,6 @@ select cron.schedule('nightly-reminder', '*/5 * * * *', $$
     body := '{}'::jsonb
   );
 $$);
+
+-- The reminder job runs 288 times a day. Keep a week of its history, not all of it.
+select cron.schedule('clean-job-history', '17 22 * * *', $$ delete from cron.job_run_details where end_time < now() - interval '7 days' $$);

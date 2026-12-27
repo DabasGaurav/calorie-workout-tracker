@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { QueryClient, useQuery } from '@tanstack/react-query'
+import { focusManager, QueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import {
   addDays, daysBetween, logicalDate, phaseFor, sumItems, weekStart,
@@ -29,9 +29,17 @@ export type Range = { days: DayTotal[]; workouts: WorkoutRow[]; water: { date: s
 export class ApiError extends Error {}
 const offline = (m: string) => /fetch|network|load failed/i.test(m)
 
+/** Database rules, in words. */
+function friendly({ code, message }: { code?: string; message: string }): string {
+  if (code === '23514' || code === '22003') return 'One of the values is out of range.'
+  if (code === '23505') return 'That name is already used.'
+  if (code === '42501' || code === 'PGRST301') return 'Sign out and in again.'
+  return message
+}
+
 export async function rpc<T = void>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args)
-  if (error) throw new ApiError(offline(error.message) ? 'Backend unavailable, check Supabase' : error.message)
+  if (error) throw new ApiError(offline(error.message) ? 'No connection to the server' : friendly(error))
   return data as T
 }
 
@@ -45,6 +53,13 @@ export async function api<T>(action: string, body: Record<string, unknown> = {},
   return data as T
 }
 
+// Refresh when the window is clicked back into, not only when a hidden tab is shown again.
+focusManager.setEventListener((check) => {
+  const on = () => check()
+  addEventListener('focus', on); document.addEventListener('visibilitychange', on)
+  return () => { removeEventListener('focus', on); document.removeEventListener('visibilitychange', on) }
+})
+
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: 'always', retry: 1 } },
 })
@@ -52,7 +67,7 @@ export const refresh = (...keys: string[]) => keys.forEach((k) => void queryClie
 
 export const useAppQuery = (enabled = true) => useQuery({ queryKey: ['app'], queryFn: () => rpc<AppData>('get_app'), enabled })
 export const useApp = () => useAppQuery().data!
-export const useDay = (d: string) => useQuery({ queryKey: ['day', d], queryFn: () => rpc<Day>('get_day', { d }) })
+export const useDay = (d: string) => useQuery({ queryKey: ['day', d], queryFn: () => rpc<Day>('get_day', { d }), refetchInterval: 60_000 })
 export const useRange = (d1: string, d2: string) => useQuery({ queryKey: ['range', d1, d2], queryFn: () => rpc<Range>('get_range', { d1, d2 }) })
 export const useBody = (since: string) => useQuery({ queryKey: ['body', since], queryFn: () => rpc<WeighIn[]>('get_body', { since }) })
 export const useSets = (since: string) => useQuery({ queryKey: ['sets', since], queryFn: () => rpc<SetRow[]>('get_sets', { since }) })
@@ -76,6 +91,12 @@ export function useToday(): string {
   return d
 }
 
+/** Last week's review is rewritten when something is added to that week late. */
+function reviewIfPast(d: string) {
+  const settings = queryClient.getQueryData<AppData>(['app'])?.settings
+  if (settings && d < weekStart(logicalDate(new Date(), settings.timezone, settings.day_cutoff_hour))) refresh('review')
+}
+
 /** Updates the day on screen at once, saves, and puts it back if the save fails. */
 export async function changeDay(d: string, update: (day: Day) => Day, save: () => Promise<unknown>) {
   await queryClient.cancelQueries({ queryKey: ['day', d] })
@@ -84,7 +105,10 @@ export async function changeDay(d: string, update: (day: Day) => Day, save: () =
   try { await save() } catch (e) {
     if (before) queryClient.setQueryData(['day', d], before)
     throw e
-  } finally { refresh('day', 'range') }
+  } finally {
+    refresh('day', 'range')
+    reviewIfPast(d)
+  }
 }
 export const saveFood = (f: FoodLog) =>
   changeDay(f.logical_date, (day) => ({ ...day, food: [...day.food.filter((x) => x.id !== f.id), f].sort((a, b) => a.logged_at.localeCompare(b.logged_at)) }),
@@ -98,11 +122,12 @@ export const deleteWater = (d: string, id: string) =>
 export async function saveWorkout(w: Omit<Workout, 'sets'> & { sets: { exercise_id: string; weight_kg: number; reps: number }[] }) {
   await rpc('save_workout', { p: w })
   refresh('day', 'range', 'sets')
+  reviewIfPast(w.logical_date)
 }
 export async function deleteWorkout(id: string) { await rpc('delete_workout', { p_id: id }); refresh('day', 'range', 'sets') }
 
-export const newFood = (date: string, title: string, items: Item[], source: FoodLog['source'], saved_meal_id: string | null = null): FoodLog => ({
-  id: crypto.randomUUID(), logical_date: date, logged_at: new Date().toISOString(), title, source, saved_meal_id,
+export const newFood = (date: string, title: string, items: Item[], source: FoodLog['source'], saved_meal_id: string | null = null, id: string = crypto.randomUUID()): FoodLog => ({
+  id, logical_date: date, logged_at: new Date().toISOString(), title, source, saved_meal_id,
   items: items.map(({ name, qty, unit, kcal, protein_g, carbs_g, fat_g, fibre_g }) => ({ name, qty, unit, kcal, protein_g, carbs_g, fat_g, fibre_g })),
 })
 

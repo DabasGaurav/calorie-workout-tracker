@@ -77,6 +77,18 @@ describe('weekly review', () => {
     expect((await review([bad, bad])).text).toMatch(/^Protein hit on 4 of 4 full days/)
     expect((await review([new Error('down'), new Error('down')])).text).toMatch(/^Protein hit/)
   })
+  it('is rewritten only when that week changes', async () => {
+    let stored: any = null, n = 3
+    const rpc = vi.fn(async (fn: string, a: any): Promise<any> =>
+      fn === 'get_app' ? { phases: [phase] } : fn === 'get_range' ? { days: days.slice(0, n), workouts: [], food_titles: [], water: [] }
+        : fn === 'save_review' ? void (stored = { text: a.p_text, facts: Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(a.p_facts))).reverse()) }) : fn === 'get_review' ? stored : [])
+    const x = ctx([{ text: 'First.' }, { text: 'Second.' }], [], rpc as any)
+    expect((await weeklyReview(x.c, '2026-12-21')).text).toBe('First.')
+    expect((await weeklyReview(x.c, '2026-12-21')).text).toBe('First.')
+    n = 4
+    expect((await weeklyReview(x.c, '2026-12-21')).text).toBe('Second.')
+    expect(x.provider.structured).toHaveBeenCalledTimes(2)
+  })
   it('does not call the AI when there is too little data', async () => {
     const r = await review([], 2)
     expect(r.text).toMatch(/^Only 2 full days/)

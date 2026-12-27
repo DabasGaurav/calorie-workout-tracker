@@ -161,3 +161,38 @@ test('the weekly review falls back when the AI invents a number', async ({ page 
   await expect(page.getByTestId('review')).toContainText('of 7 full days')
   await expect(page.getByTestId('review')).not.toContainText('9999')
 })
+
+test('a lost reply and a retry still give one entry', async ({ page }) => {
+  let first = true
+  await page.route('**/rpc/save_food_log', async (r) => { if (first) { first = false; await r.fetch(); await r.abort() } else await r.continue() })
+  await page.getByRole('button', { name: 'Log food' }).click()
+  await page.getByRole('button', { name: 'Change Eggs + oats before logging' }).click()
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Not saved')
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(left(page)).toHaveText('1,990')
+  expect(await entries()).toBe(1)
+})
+
+test('long names and huge numbers do not break the screen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Log food' }).click()
+  await page.getByLabel('What did you eat?').fill('<b>x</b>' + 'A'.repeat(300))
+  await page.getByRole('button', { name: 'Enter manually' }).click()
+  const kcal = page.getByRole('textbox', { name: 'kcal' })
+  await kcal.fill(''); await kcal.pressSequentially('123456789')
+  await expect(kcal).toHaveValue('12345')
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(left(page)).toHaveText('9,620')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('a chat answer is kept when the chat is closed early', async ({ page }) => {
+  await page.route('**/functions/v1/api', async (r) => { await new Promise((f) => setTimeout(f, 800)); await r.continue() })
+  await page.getByRole('button', { name: 'Chat' }).click()
+  await page.getByLabel('Message').fill('how is my protein')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await close(page)
+  await page.waitForTimeout(2000)
+  await page.getByRole('button', { name: 'Chat' }).click()
+  await expect(page.getByText('You have protein left')).toBeVisible()
+})

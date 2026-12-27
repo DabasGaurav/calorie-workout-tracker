@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { localHour, mealSlot, scaleItem, sumItems, type Item } from '@shared/logic'
 import type { FoodEstimate } from '@shared/schemas'
 import { api, dayName, deleteFood, message, newFood, num, refresh, rpc, saveFood, useApp, useToday, type FoodLog, type Meal } from './lib'
@@ -31,7 +31,9 @@ export function MealEditor({ draft, date, onClose, onBack, onSaved, template }: 
   const items = rows.map((r) => ({ ...r.item, name: r.item.name.trim() || 'Item' }))
   const total = sumItems(items)
   const valid = rows.length > 0 && rows.every((r) => r.item.qty > 0)
-  const name = title.trim() || items.map((i) => i.name).slice(0, 3).join(', ').slice(0, 80)
+  const name = (title.trim() || items.map((i) => i.name).slice(0, 3).join(', ')).slice(0, 80)
+  // One id per editor: if a reply is lost and Log is tapped again, the same entry is saved, not a second one.
+  const id = useRef(crypto.randomUUID())
 
   const set = (key: string, f: (r: Row) => Row) => setRows((rs) => rs.map((r) => (r.key === key ? f(r) : r)))
   const setField = (key: string, p: Partial<Item>) => set(key, (r) => { const item = { ...r.item, ...p }; return { ...r, item, base: item } })
@@ -43,7 +45,7 @@ export function MealEditor({ draft, date, onClose, onBack, onSaved, template }: 
       refresh('app')
       if (ok) onClose()
     } else {
-      const f: FoodLog = draft.log ? { ...draft.log, title: name, items } : newFood(date, name, items, draft.source, draft.meal?.id ?? null)
+      const f: FoodLog = draft.log ? { ...draft.log, title: name, items } : newFood(date, name, items, draft.source, draft.meal?.id ?? null, id.current)
       const ok = await run(() => saveFood(f), draft.log ? { text: 'Changed', undo: () => saveFood(draft.log!) } : { text: `Logged ${num(total.kcal)} kcal`, undo: () => deleteFood(f) })
       if (ok) { onSaved?.(f); onClose() }
     }

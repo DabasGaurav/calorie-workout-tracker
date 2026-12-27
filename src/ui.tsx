@@ -99,6 +99,8 @@ export const parseNum = (s: string): number | null => {
   const n = Number(t)
   return Number.isFinite(n) && n >= 0 ? n : null
 }
+/** Up to 5 digits and 2 decimals: enough for everything here, and keeps a slipped finger from saving 99999999. */
+const TYPING = /^\d{0,5}([.,]\d{0,2})?$/
 
 /** A number box that keeps what is being typed ("2.") without fighting the user. */
 export function NumField({ value, onChange, label, placeholder, className = '', int, autoFocus }: {
@@ -108,7 +110,7 @@ export function NumField({ value, onChange, label, placeholder, className = '', 
   useEffect(() => { if (parseNum(text) !== value) setText(value == null ? '' : String(value)) }, [value])
   return (
     <input className={`field text-center ${className}`} inputMode={int ? 'numeric' : 'decimal'} aria-label={label} placeholder={placeholder} value={text} autoFocus={autoFocus}
-      onFocus={(e) => e.target.select()} onChange={(e) => { const t = e.target.value; if (!/^\d*[.,]?\d*$/.test(t) || (int && /[.,]/.test(t))) return; setText(t); onChange(parseNum(t)) }}
+      onFocus={(e) => e.target.select()} onChange={(e) => { const t = e.target.value; if (!TYPING.test(t) || (int && /[.,]/.test(t))) return; setText(t); onChange(parseNum(t)) }}
       onBlur={() => setText(value == null ? '' : String(value))} />
   )
 }
@@ -119,7 +121,7 @@ export function Stepper({ value, step, min, onChange, label, placeholder, from }
   const move = (by: number) => {
     // With nothing typed yet, the first tap fills in the suggested number.
     if (value == null) return onChange(from ?? Math.max(min, by > 0 ? step : min))
-    onChange(Math.max(min, Math.round((value + by) * 100) / 100))
+    onChange(Math.min(99999, Math.max(min, Math.round((value + by) * 100) / 100)))
   }
   return (
     <div className="flex items-center rounded-xl border border-line bg-card">

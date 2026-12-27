@@ -9,16 +9,18 @@ import { Icon, NumField, Sheet, useRun } from './ui'
 type Card = Proposal & { id: string; state: 'open' | 'logged' | 'cancelled' }
 type Msg = { role: 'user' | 'assistant'; text: string; cards?: Card[] }
 const KEY = 'chat'
+const load = (day: string): Msg[] => { try { const c = JSON.parse(localStorage.getItem(KEY) ?? ''); return c.day === day ? c.msgs : [] } catch { return [] } }
+const store = (day: string, msgs: Msg[]) => { try { localStorage.setItem(KEY, JSON.stringify({ day, msgs })) } catch { /* storage full or off: the chat still works */ } }
 const IDEAS = ['What can I eat to hit protein tonight?', 'How was my week so far?', 'Which lifts are stuck?']
 
 export function Chat({ onClose }: { onClose: () => void }) {
   const today = useToday()
   // The conversation lives on this device and starts fresh every day.
-  const [msgs, setMsgs] = useState<Msg[]>(() => { try { const c = JSON.parse(localStorage.getItem(KEY) ?? ''); return c.day === today ? c.msgs : [] } catch { return [] } })
+  const [msgs, setMsgs] = useState<Msg[]>(() => load(today))
   const [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [editing, setEditing] = useState<Card | null>(null)
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify({ day: today, msgs })); end.current?.scrollIntoView({ block: 'end' }) }, [msgs, busy, today])
+  useEffect(() => { store(today, msgs); end.current?.scrollIntoView({ block: 'end' }) }, [msgs, busy, today])
 
   async function ask(history: Msg[]) {
     setMsgs(history); setBusy(true); setError('')
@@ -26,7 +28,9 @@ export function Chat({ onClose }: { onClose: () => void }) {
       // Tell the model what became of its cards, so it never assumes something was saved.
       const messages = history.map((m) => ({ role: m.role, text: m.text + (m.cards?.length ? `\n[Cards: ${m.cards.map((c) => `${c.type} ${c.state === 'open' ? 'not logged' : c.state}`).join(', ')}]` : '') }))
       const r = await api<{ text: string; proposals: Proposal[] }>('chat', { messages }, 100)
-      setMsgs([...history, { role: 'assistant', text: r.text, cards: r.proposals.map((p) => ({ ...p, id: crypto.randomUUID(), state: 'open' })) }])
+      const next: Msg[] = [...history, { role: 'assistant', text: r.text, cards: r.proposals.map((p) => ({ ...p, id: crypto.randomUUID(), state: 'open' as const })) }]
+      store(today, next) // kept even if the chat was closed while waiting
+      setMsgs(next)
     } catch (e) { setError(message(e)) }
     setBusy(false)
   }
@@ -61,6 +65,7 @@ export function Chat({ onClose }: { onClose: () => void }) {
 function ProposalCard({ card, edit, update }: { card: Card; edit: () => void; update: (p: Partial<Card>) => void }) {
   const today = useToday(), run = useRun()
   const [busy, setBusy] = useState(false)
+  const id = useRef(crypto.randomUUID()).current
   const simple = card.type === 'water' || card.type === 'weigh_in'
   const amount = card.type === 'water' ? card.data.ml : card.type === 'weigh_in' ? card.data.weight_kg : null
   const [value, setValue] = useState<number | null>(amount), [open, setOpen] = useState(false)
@@ -69,9 +74,9 @@ function ProposalCard({ card, edit, update }: { card: Card; edit: () => void; up
   async function log() {
     setBusy(true)
     let save: () => Promise<unknown>, undo: (() => Promise<unknown>) | undefined
-    if (card.type === 'food') { const f = newFood(card.data.logical_date, card.data.title, card.data.items, 'chat'); save = () => saveFood(f); undo = () => deleteFood(f).then(reopen) }
-    else if (card.type === 'activity') { const id = crypto.randomUUID(); save = () => saveWorkout({ ...card.data, id, routine_session_id: null, notes: null, sets: [] }); undo = () => deleteWorkout(id).then(reopen) }
-    else if (card.type === 'water') { const id = crypto.randomUUID(), d = card.data.logical_date; save = () => addWater(d, Math.round(value!), id); undo = () => deleteWater(d, id).then(reopen) }
+    if (card.type === 'food') { const f = newFood(card.data.logical_date, card.data.title, card.data.items, 'chat', null, id); save = () => saveFood(f); undo = () => deleteFood(f).then(reopen) }
+    else if (card.type === 'activity') { save = () => saveWorkout({ ...card.data, id, routine_session_id: null, notes: null, sets: [] }); undo = () => deleteWorkout(id).then(reopen) }
+    else if (card.type === 'water') { const d = card.data.logical_date; save = () => addWater(d, Math.round(value!), id); undo = () => deleteWater(d, id).then(reopen) }
     else { const d = card.data.logical_date; save = async () => { await rpc('save_weigh_in', { d, kg: value }); refresh('body') } }
     if (await run(save, { text: 'Logged', undo })) update({ state: 'logged' })
     setBusy(false)

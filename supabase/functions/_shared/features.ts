@@ -76,7 +76,14 @@ Rules:
 
 type Range = { days: DayTotal[]; workouts: WorkoutRow[]; food_titles: { date: string; title: string }[]; water: { date: string; ml: number }[] }
 
+/** Same content, whatever order the keys come back in. */
+const same = (a: unknown, b: unknown): boolean => {
+  const sorted = (v: any): any => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v
+  return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
+}
+
 export async function weeklyReview(c: Ctx | (Omit<Ctx, 'ai'> & { ai: null }), week: string) {
+  const existing = await c.rpc<{ facts: unknown } | null>('get_review', { w: week })
   const [app, range, body, sets] = await Promise.all([
     c.rpc<{ phases: Phase[] }>('get_app'),
     c.rpc<Range>('get_range', { d1: week, d2: addDays(week, 6) }),
@@ -84,6 +91,8 @@ export async function weeklyReview(c: Ctx | (Omit<Ctx, 'ai'> & { ai: null }), we
     c.rpc<SetRow[]>('get_sets', { since: addDays(week, -60) }),
   ])
   const facts = reviewFacts({ week, days: range.days, phases: app.phases, workouts: range.workouts, weighIns: body, sets, titles: range.food_titles })
+  // Written once, and again only if something was logged late for that week.
+  if (existing && same(existing.facts, facts)) return existing
   let text = reviewTemplate(facts)
   if (c.ai && facts.days_complete >= 3) {
     const system = `You write a weekly review of someone's food and training log, from facts already calculated for you.

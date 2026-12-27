@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { addDays, setText, type SetRow } from '@shared/logic'
 import type { ActivityEstimate } from '@shared/schemas'
 import {
@@ -157,6 +157,7 @@ export function ActivitySheet({ draft, onClose, onSaved }: { draft: ActivityDraf
   const today = useToday(), run = useRun()
   const [d, setD] = useState<ActivityDraft>({ ...draft, date: draft.editing?.logical_date ?? draft.date })
   const [form, setForm] = useState(!!draft.ready || !!draft.editing)
+  const id = useRef(draft.editing?.id ?? crypto.randomUUID())
   const [text, setText_] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -167,7 +168,7 @@ export function ActivitySheet({ draft, onClose, onSaved }: { draft: ActivityDraf
     setBusy(false)
   }
   async function save() {
-    const w = { id: draft.editing?.id ?? crypto.randomUUID(), logical_date: d.date, kind: d.kind, title: d.title.trim() || (d.kind === 'cardio' ? 'Cardio' : 'Sport'), routine_session_id: null, notes: null,
+    const w = { id: id.current, logical_date: d.date, kind: d.kind, title: d.title.trim() || (d.kind === 'cardio' ? 'Cardio' : 'Sport'), routine_session_id: null, notes: null,
       duration_min: d.duration_min || null, distance_km: d.distance_km || null, kcal_burned: d.kcal_burned, sets: [] }
     if (await run(() => saveWorkout(w), { text: `${w.title} saved`, undo: draft.editing ? undefined : () => deleteWorkout(w.id) })) { onSaved?.(); onClose() }
   }

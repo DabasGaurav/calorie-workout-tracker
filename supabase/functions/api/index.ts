@@ -53,8 +53,6 @@ Deno.serve(async (req) => {
     // The review still works without AI, so it comes before the AI checks.
     if (body.action === 'review') {
       const week = addDays(weekStart(today), -7)
-      const existing = await rpc('get_review', { w: week })
-      if (existing) return json(existing)
       const first = await rpc<string | null>('first_log_date')
       if (!first || first > addDays(week, 6)) return json(null)
       let ai = null
