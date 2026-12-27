@@ -21,7 +21,7 @@ async function ask<S extends z.ZodType>(
     let usage: Usage = { input: 0, output: 0 }
     try {
       const r = await c.ai.provider.structured({
-        model, system, schema, signal,
+        model, system, schema, signal, quick: feature !== 'review',
         input: problem ? `${input}\n\nYour last answer was rejected: ${problem}. Fix it.` : input,
       })
       usage = r.usage

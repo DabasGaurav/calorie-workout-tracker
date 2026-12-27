@@ -32,10 +32,10 @@ export function anthropic(key: string, baseUrl = 'https://api.anthropic.com'): A
 
   return {
     name: 'anthropic',
-    async structured({ model, system, input, schema, signal }) {
+    async structured({ quick, model, system, input, schema, signal }) {
       const r = await call({
         model, system, max_tokens: 8000, messages: [{ role: 'user', content: input }],
-        output_config: { format: { type: 'json_schema', schema: jsonSchema(schema) } },
+        output_config: { ...(quick ? { effort: 'low' } : {}), format: { type: 'json_schema', schema: jsonSchema(schema) } },
       }, signal)
       return { value: JSON.parse(text(r)), usage: usage(r) }
     },

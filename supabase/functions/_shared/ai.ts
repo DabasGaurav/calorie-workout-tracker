@@ -16,7 +16,8 @@ export type ChatResult = { text: string; toolCalls: ToolCall[]; raw: unknown; us
 
 export interface AIProvider {
   name: string
-  structured(req: { model: string; system: string; input: string; schema: z.ZodType; signal: AbortSignal }): Promise<{ value: unknown; usage: Usage }>
+  /** quick: answer fast with little deliberation, for simple parsing. */
+  structured(req: { quick?: boolean; model: string; system: string; input: string; schema: z.ZodType; signal: AbortSignal }): Promise<{ value: unknown; usage: Usage }>
   chat(req: { model: string; system: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal }): Promise<ChatResult>
 }
 
