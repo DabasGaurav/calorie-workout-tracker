@@ -33,10 +33,14 @@ export function anthropic(key: string, baseUrl = 'https://api.anthropic.com'): A
   return {
     name: 'anthropic',
     async structured({ quick, model, system, input, schema, signal }) {
-      const r = await call({
+      const body = {
         model, system, max_tokens: 8000, messages: [{ role: 'user', content: input }],
-        output_config: { ...(quick ? { effort: 'low' } : {}), format: { type: 'json_schema', schema: jsonSchema(schema) } },
-      }, signal)
+        output_config: { format: { type: 'json_schema', schema: jsonSchema(schema) } },
+      }
+      // Thinking makes a plain estimate take 10 seconds instead of 3. Models that can't switch it off answer 400: ask normally then.
+      const r = await (quick
+        ? call({ ...body, thinking: { type: 'disabled' } }, signal).catch((e: Error) => { if (/^Anthropic 400/.test(e.message)) return call(body, signal); throw e })
+        : call(body, signal))
       return { value: JSON.parse(text(r)), usage: usage(r) }
     },
     async chat({ model, system, messages, tools, signal }) {
